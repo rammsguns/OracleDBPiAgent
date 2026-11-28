@@ -1,9 +1,10 @@
+import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import { loadConfig } from '../../src/config/index.js';
 import { createSessionProvider } from '../../src/oracle/index.js';
 import { FEATURE_VIEWS, grantObject } from '../../src/preflight/views.js';
 
-const config = loadConfig({ PIAGENT_TARGETS_FILE: new URL('../../config/targets.json', import.meta.url).pathname, PIAGENT_SECRET_DIR: process.env.PIAGENT_SECRET_DIR });
+const config = loadConfig({ PIAGENT_TARGETS_FILE: fileURLToPath(new URL('../../config/targets.json', import.meta.url)), PIAGENT_SECRET_DIR: process.env.PIAGENT_SECRET_DIR });
 for (const target of config.targets) it(`19c public synonym grant objects: ${target.name}`, async context => {
 	if (!process.env.PIAGENT_SECRET_DIR) { context.skip('PIAGENT_SECRET_DIR unset'); return; }
 	const sessions = createSessionProvider(config);

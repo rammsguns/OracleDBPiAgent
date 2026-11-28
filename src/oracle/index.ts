@@ -1,3 +1,4 @@
+import { assertWindowsPrivatePath } from "../config/windowsPrivacy.js";
 import { registerTopSnapshot, isTopSnapshot } from '../top/snapshot.js';
 import { oracleAction } from './observability.js';
 import { recordConnectionFailure, PasswordFileError } from './connectionErrors.js';
@@ -47,6 +48,7 @@ export function createSessionProvider(config: AppConfig, approvedEndpoints?: rea
 				try {
 					const info = await file.stat();
 					if (!info.isFile() || !(info.mode & 0o444)) throw new Error();
+					assertWindowsPrivatePath(resolve(secretDir, target.passwordFile), info);
 					password = (await file.readFile("utf8")).trim();
 					if (!password) throw new Error();
 				} finally { await file.close(); }
@@ -66,7 +68,7 @@ export function createSessionProvider(config: AppConfig, approvedEndpoints?: rea
 					if (basename(target.wallet.passwordFile) !== target.wallet.passwordFile) throw new SafeConfigError('Invalid password file');
 					try {
 						const file = await open(resolve(secretDir, target.wallet.passwordFile), constants.O_RDONLY | constants.O_NONBLOCK);
-						try { const info = await file.stat(); if (!info.isFile() || !(info.mode & 0o444)) throw new Error(); walletPassword = (await file.readFile('utf8')).trim(); if (!walletPassword) throw new Error(); }
+						try { const info = await file.stat(); assertWindowsPrivatePath(resolve(secretDir, target.wallet.passwordFile), info); if (!info.isFile() || !(info.mode & 0o444)) throw new Error(); walletPassword = (await file.readFile('utf8')).trim(); if (!walletPassword) throw new Error(); }
 						finally { await file.close(); }
 					} catch { throw recordConnectionFailure(new PasswordFileError(target.name, basename(target.wallet.passwordFile))); }
 				}

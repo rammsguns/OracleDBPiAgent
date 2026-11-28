@@ -1,6 +1,7 @@
 import { it, expect, vi, beforeEach } from 'vitest';
 const mocks = vi.hoisted(() => ({ connect: vi.fn(), read: vi.fn(), open: vi.fn(), close: vi.fn() }));
 vi.mock('oracledb',()=>({default:{thin:true,getConnection:mocks.connect,OUT_FORMAT_ARRAY:4001,STRING:"STRING",DB_TYPE_DATE:"DATE",DB_TYPE_TIMESTAMP:"TIMESTAMP"}}));
+vi.mock('../../src/config/windowsPrivacy.js', () => ({ assertWindowsPrivatePath: vi.fn() }));
 vi.mock('node:fs/promises',()=>({open:mocks.open}));
 import { createSessionProvider, previewValue } from '../../src/oracle/index.js';
 import type { AppConfig } from '../../src/contracts.js';

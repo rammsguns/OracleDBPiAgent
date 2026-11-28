@@ -1,3 +1,4 @@
+import { ensureWindowsPrivateDirectory, protectNewWindowsPath, assertWindowsPrivatePath } from "../config/windowsPrivacy.js";
 import { Type } from "typebox";
 import { Check } from "typebox/value";
 import { constants } from "node:fs";
@@ -20,12 +21,13 @@ async function directory(dir: string, target: string, targets: Targets, create: 
 	const root = resolve(dir), path = join(root, target);
 	if (create) {
 		if (ensureDefaultHome && process.env.PIAGENT_REPORT_DIRECTORY === undefined && root === join(agentHome(), "reports")) ensureAgentHome();
+		ensureWindowsPrivateDirectory(root);
 		await mkdir(root, { recursive: true, mode: 0o700 });
 	}
 	for (const p of [root, path]) {
 		try { const stat = await lstat(p); if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Report directory must be a real directory'); }
-		catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; if (!create) throw error; await mkdir(p, { mode: 0o700 }); }
-		if (create) await chmod(p, 0o700);
+		catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; if (!create) throw error; ensureWindowsPrivateDirectory(p); await mkdir(p, { recursive: true, mode: 0o700 }); }
+		if (create) { ensureWindowsPrivateDirectory(p); await chmod(p, 0o700); }
 	}
 	return path;
 }
@@ -52,7 +54,7 @@ export async function saveReport(dir: string, report: DatabaseReport, targets: T
 		// JSON is the commit marker: readers never select a run before Markdown is complete.
 		for (const [file, content] of [[markdown, renderMarkdown(report)], [json, JSON.stringify(report) + '\n']] as const) {
 			const temp = `${file}.${randomUUID()}.tmp`; temps.push(temp);
-			await writeFile(temp, content, { mode: 0o600, flag: 'wx' }); await rename(temp, file);
+			await writeFile(temp, content, { mode: 0o600, flag: 'wx' }); protectNewWindowsPath(temp); await rename(temp, file);
 		}
 	} finally { await Promise.all(temps.map(p => unlink(p).catch(error => { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; }))); }
 	for (const old of (await runs(path)).slice(HISTORY_RETENTION)) for (const ext of ['md', 'json']) await unlink(join(path, old.replace(/json$/, ext))).catch(error => { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error; });
@@ -85,6 +87,7 @@ export async function loadReportHistory(dir: string, target: string, targets: Ta
 			const file = await open(join(path, name), constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK);
 			try {
 				const stat = await file.stat();
+				assertWindowsPrivatePath(join(path, name), stat);
 				if (!stat.isFile() || stat.size > MAX_HISTORY_FILE_BYTES) throw new Error('Invalid saved file');
 				const buffer = Buffer.alloc(MAX_HISTORY_FILE_BYTES + 1);
 				let bytes = 0;

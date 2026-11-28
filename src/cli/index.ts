@@ -1,4 +1,6 @@
 #!/usr/bin/env node
+import { ensureWindowsPrivateDirectory, protectNewWindowsPath } from "../config/windowsPrivacy.js";
+import { ensureAgentHome } from "../config/environment.js";
 import { parseTopCommand, runChatTop } from './chatTop.js';
 import { connectionGuidance, throwConnectionFailure, withConnectionFailures, clearConnectionFailure, withoutConnectionFailures } from '../oracle/connectionErrors.js';
 import { renderFeatureSummary } from '../preflight/render.js';
@@ -83,6 +85,7 @@ export async function main(argv = process.argv, dependencies: DoctorDependencies
 	wallet.command("import <zip>").description("Import a password-protected Oracle wallet zip").requiredOption("--name <name>").option("--force", "Replace an existing wallet").action((zip: string, options: { name: string; force?: boolean }) => {
 		if (!/^[a-z0-9][a-z0-9_-]{0,62}$/.test(options.name)) throw new SafeConfigError("Invalid wallet name");
 		const home = agentHome(), root = join(home, "wallets"), destination = join(root, options.name);
+		ensureAgentHome(); ensureWindowsPrivateDirectory(root);
 		mkdirSync(root, { recursive: true, mode: 0o700 }); chmodSync(root, 0o700);
 		let files: ReturnType<typeof extractWallet>;
 		try { files = extractWallet(readFileSync(zip)); } catch { throw new SafeConfigError("Invalid wallet zip"); }
@@ -91,8 +94,9 @@ export async function main(argv = process.argv, dependencies: DoctorDependencies
 		catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
 		const temporary = join(root, `.${options.name}.new-${randomUUID()}`), previous = join(root, `.${options.name}.old-${randomUUID()}`);
 		try {
-			mkdirSync(temporary, { mode: 0o700 }); chmodSync(temporary, 0o700);
-			for (const [file, contents] of Object.entries(files)) { const path = join(temporary, basename(file)); writeFileSync(path, contents, { flag: "wx", mode: 0o600 }); chmodSync(path, 0o600); }
+			ensureWindowsPrivateDirectory(temporary);
+			mkdirSync(temporary, { recursive: true, mode: 0o700 }); chmodSync(temporary, 0o700);
+			for (const [file, contents] of Object.entries(files)) { const path = join(temporary, basename(file)); writeFileSync(path, contents, { flag: "wx", mode: 0o600 }); chmodSync(path, 0o600); protectNewWindowsPath(path); }
 		} catch { rmSync(temporary, { recursive: true, force: true }); throw new SafeConfigError("Cannot write private wallet files"); }
 		let movedOld = false;
 		try {

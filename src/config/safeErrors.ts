@@ -62,7 +62,8 @@ export const SAFE_CONFIG_MESSAGES = Object.freeze([
 	"Wallet already exists; use --force to replace it",
 	"Cannot write private wallet files",
 	"Invalid wallet zip",
-	"Cannot replace private wallet"
+	"Cannot replace private wallet",
+	"Windows private paths require your ownership and an ACL allowing only your account, SYSTEM and Administrators; symlinks and junctions are refused. See docs/windows.md.",
 ] as const);
 export type SafeConfigMessage = typeof SAFE_CONFIG_MESSAGES[number];
 

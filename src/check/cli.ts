@@ -1,3 +1,4 @@
+import { assertWindowsPrivatePath, ensureWindowsPrivateDirectory, ensureWindowsPrivateFile } from '../config/windowsPrivacy.js';
 import { requireConfiguredTarget } from '../config/targetUsage.js';
 import { randomUUID } from 'node:crypto';
 import { mkdir, open } from 'node:fs/promises';
@@ -9,11 +10,14 @@ import { createSessionProvider } from '../oracle/index.js';
 import { JsonlAuditSink } from '../audit/index.js';
 import { CheckUsageError, loadCheckConfig, thresholdsFor, runChecks, exitCode, renderCheckMarkdown, redact, type CheckRun } from './index.js';
 export async function appendCheckRun(directory: string, run: CheckRun): Promise<void> {
+	ensureWindowsPrivateDirectory(directory);
+	ensureWindowsPrivateFile(join(directory,'check.jsonl'));
 	await mkdir(directory,{recursive:true,mode:0o700});
 	const fd = await open(join(directory,'check.jsonl'),constants.O_WRONLY|constants.O_CREAT|constants.O_APPEND|constants.O_NOFOLLOW|constants.O_NONBLOCK,0o600);
 	try {
 		const stat = await fd.stat();
-		if (!stat.isFile() || (stat.mode & 0o777) !== 0o600 || stat.uid !== process.getuid?.()) throw new CheckUsageError('check output requires owner-owned regular file mode 0600');
+		if (!stat.isFile() || (process.platform !== 'win32' && ((stat.mode & 0o777) !== 0o600 || stat.uid !== process.getuid?.()))) throw new CheckUsageError('check output requires owner-owned regular file mode 0600');
+		assertWindowsPrivatePath(join(directory,'check.jsonl'), stat);
 		await fd.writeFile(JSON.stringify(redact(run))+'\n');
 	} finally { await fd.close(); }
 }

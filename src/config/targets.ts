@@ -1,5 +1,7 @@
 import { TARGET_FIELDS } from './targetErrors.js';
 import { constants, openSync, closeSync, fstatSync, readFileSync, lstatSync, realpathSync, type Stats } from 'node:fs';
+import { assertWindowsPrivatePath } from './windowsPrivacy.js';
+import { isAbsolute } from 'node:path';
 import { resolve, join } from 'node:path';
 import { isIP } from 'node:net';
 import type { TargetConfig } from '../contracts.js';
@@ -21,17 +23,19 @@ function resolveWalletTarget(t: any, context: { index?: number; name?: string })
 	if (t.protocol === 'tcp') invalid('protocol');
 	if (!t.wallet || typeof t.wallet !== 'object' || Array.isArray(t.wallet) || Object.keys(t.wallet).some(k => !['directory','tnsAlias','passwordFile'].includes(k))) invalid('wallet');
 	const wallet = t.wallet;
-	if (typeof wallet.directory !== 'string' || !wallet.directory.startsWith('/') || !wallet.tnsAlias || typeof wallet.tnsAlias !== 'string') invalid('wallet');
+	if (typeof wallet.directory !== 'string' || !isAbsolute(wallet.directory) || !wallet.tnsAlias || typeof wallet.tnsAlias !== 'string') invalid('wallet');
 	if (wallet.passwordFile !== undefined && (typeof wallet.passwordFile !== 'string' || !/^[A-Za-z0-9_-][A-Za-z0-9_.-]*$/.test(wallet.passwordFile))) invalid('wallet');
 	try {
 		const normalizedDirectory = resolve(wallet.directory);
 		if (wallet.directory !== normalizedDirectory || realpathSync(wallet.directory) !== normalizedDirectory) invalid('wallet');
 		const dir = lstatSync(normalizedDirectory);
-		if (!dir.isDirectory() || dir.isSymbolicLink() || (dir.mode & 0o777) !== 0o700 || (typeof process.getuid === 'function' && dir.uid !== process.getuid())) invalid('wallet');
+		if (!dir.isDirectory() || dir.isSymbolicLink() || (process.platform !== 'win32' && (dir.mode & 0o777) !== 0o700) || (typeof process.getuid === 'function' && dir.uid !== process.getuid())) invalid('wallet');
+		assertWindowsPrivatePath(normalizedDirectory);
 		for (const filename of ['tnsnames.ora','ewallet.pem']) {
 			const file = lstatSync(join(normalizedDirectory, filename));
-			if (!file.isFile() || file.isSymbolicLink() || (file.mode & 0o777) !== 0o600 || (typeof process.getuid === 'function' && file.uid !== process.getuid())) invalid('wallet');
+			if (!file.isFile() || file.isSymbolicLink() || (process.platform !== 'win32' && (file.mode & 0o777) !== 0o600) || (typeof process.getuid === 'function' && file.uid !== process.getuid())) invalid('wallet');
 		}
+		for (const filename of ['tnsnames.ora','ewallet.pem']) assertWindowsPrivatePath(join(normalizedDirectory, filename));
 		const names = readFileSync(join(normalizedDirectory, 'tnsnames.ora'), 'utf8');
 		const alias = parseTnsNames(names).find(s => s.alias.toLowerCase() === wallet.tnsAlias.toLowerCase());
 		if (!alias) invalid('wallet');
@@ -77,9 +81,10 @@ export function targetsSource(env: NodeJS.ProcessEnv = process.env): string {
 	catch (error) { if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new SafeConfigError({kind:'file'}); }
 	return resolve(PACKAGE_ROOT, 'config/targets.json');
 }
-export function validatePrivateTargetsStat(stat: Pick<Stats, 'isFile' | 'mode' | 'uid' | 'size'>, uid = process.getuid?.()): void {
+export function validatePrivateTargetsStat(stat: Pick<Stats, 'isFile' | 'mode' | 'uid' | 'size'>, uid = process.getuid?.(), file?: string): void {
 	if (stat.size > 131072) throw new SafeConfigError({kind:'size'});
-	if (!stat.isFile() || (stat.mode & 0o022) !== 0 || (uid !== undefined && stat.uid !== uid)) throw new SafeConfigError({kind:'file'});
+	if (!stat.isFile() || (process.platform !== 'win32' && (stat.mode & 0o022) !== 0) || (uid !== undefined && stat.uid !== uid)) throw new SafeConfigError({kind:'file'});
+	if (process.platform === 'win32') { if (!file) throw new SafeConfigError({kind:'file'}); assertWindowsPrivatePath(file); }
 }
 export function loadTargets(env: NodeJS.ProcessEnv): TargetConfig[] {
 	const file = targetsSource(env);
@@ -92,7 +97,7 @@ export function loadTargets(env: NodeJS.ProcessEnv): TargetConfig[] {
 			const stat = fstatSync(fd);
 			if (!stat.isFile()) throw new SafeConfigError({kind:'file'});
 			if (stat.size > 131072) throw new SafeConfigError({kind:'size'});
-			if (!packaged) validatePrivateTargetsStat(stat);
+			if (!packaged) { validatePrivateTargetsStat(stat, process.getuid?.(), file); assertWindowsPrivatePath(file, stat); }
 			const text = readFileSync(fd, 'utf8');
 			try { raw = JSON.parse(text); } catch { throw new SafeConfigError({kind:'json'}); }
 		} finally { closeSync(fd); }

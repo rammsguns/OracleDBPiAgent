@@ -1,3 +1,4 @@
+import { ensureWindowsPrivateDirectory, protectNewWindowsPath } from '../config/windowsPrivacy.js';
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, rename, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -15,6 +16,7 @@ export async function runDrift(options: DriftOptions & { json?: boolean; out?: s
 		const markdown = renderDriftMarkdown(result);
 		if (options.out) {
 			const directory = resolve(options.out);
+			ensureWindowsPrivateDirectory(directory);
 			await mkdir(directory, { recursive: true, mode: 0o700 });
 			const stat = await lstat(directory);
 			if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Drift output must be a real directory');
@@ -26,6 +28,7 @@ export async function runDrift(options: DriftOptions & { json?: boolean; out?: s
 				for (const [file, content] of files) {
 					const temp = `${file}.${randomUUID()}.tmp`; temps.push(temp);
 					await writeFile(temp, content, { mode: 0o600, flag: 'wx' });
+					protectNewWindowsPath(temp);
 				}
 				await rename(temps[0]!, files[0][0]); markdownPublished = true;
 				// JSON is the commit marker: publish it only after Markdown is complete.

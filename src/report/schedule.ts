@@ -1,3 +1,5 @@
+import { generateWindowsSchedule } from "./windowsSchedule.js";
+import { assertWindowsPrivatePath } from "../config/windowsPrivacy.js";
 import { accessSync, lstatSync, constants, openSync, closeSync, fchmodSync, writeSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { agentHome } from "../config/paths.js";
@@ -34,6 +36,7 @@ function setupPaths(home: string, out: string) {
 }
 export function generateSchedule(options: ScheduleOptions, targets: readonly { name: string }[]) {
 	validateReportTarget(options.target, targets);
+	if (process.platform === "win32") return generateWindowsSchedule(options);
 	if (!Object.hasOwn(intervals, options.every)) throw new Error("Interval must be 15m, 1h, 6h or 1d");
 	if (options.home !== options.home.trim() || /[\p{Cc}\u2028\u2029]/u.test(options.home)) {
 		throw new Error("Schedule home cannot contain control characters, newlines, or leading/trailing whitespace in systemd EnvironmentFile");
@@ -59,6 +62,7 @@ export function stableNodePath(node: string): boolean {
 	return /^c:\/program files(?: \(x86\))?\/nodejs\/node\.exe$/i.test(normalized);
 }
 export function renderSchedule(schedule: ReturnType<typeof generateSchedule>): string {
+	if ("powershell" in schedule) return schedule.powershell;
 	return `${schedule.warnings.map(warning => `# WARNING: ${warning}\n`).join('')}# one-time setup (run once before enabling the timer)\n${schedule.setup}\n# ${schedule.name}.service\n${schedule.service}\n# ${schedule.name}.timer\n${schedule.timer}\n# crontab (use instead of the timer)\n${schedule.cron}`;
 }
 
@@ -84,6 +88,7 @@ export function runSchedule(options: ScheduleRunOptions, dependencies: ScheduleR
 		try {
 			const stat = lstatSync(entry.path);
 			if (stat.isSymbolicLink() || (entry.directory ? !stat.isDirectory() : !stat.isFile()) || !(stat.mode & 0o222)) throw new Error("Unsafe or unwritable path");
+			assertWindowsPrivatePath(entry.path);
 			accessSync(entry.path, constants.W_OK | (entry.directory ? constants.X_OK : 0));
 		} catch {
 			console.error(`Schedule setup required for ${shellQuote(entry.path)}: path must exist, be writable, and be a real ${entry.directory ? "directory" : "regular file"} (no symlinks). Fix unsafe paths first, then run: ${entry.command}`);
@@ -95,6 +100,10 @@ export function runSchedule(options: ScheduleRunOptions, dependencies: ScheduleR
 		PIAGENT_HOME: home, PIAGENT_ENV_FILE: join(home, ".env"),
 		PIAGENT_AUDIT_FILE: join(home, "audit.jsonl"),
 	};
+	if (process.platform === "win32") {
+		for (const key of ["SystemRoot", "WINDIR", "USERPROFILE", "TEMP", "TMP", "APPDATA", "LOCALAPPDATA"]) if (process.env[key] !== undefined) env[key] = process.env[key];
+		delete env.PATH; env.Path = join(process.env.SystemRoot ?? "C:\\Windows", "System32");
+	}
 	const args = [options.cli, "report", "--target", options.target, "--out", out, "--diff-only"];
 	const execute = dependencies.execute ?? ((node, args, env) => {
 		const result = spawnSync(node, args, { env, stdio: "inherit" });
@@ -102,6 +111,7 @@ export function runSchedule(options: ScheduleRunOptions, dependencies: ScheduleR
 	});
 	const status = execute(options.node ?? process.execPath, args, env);
 	if (status !== 3) return status;
+	assertWindowsPrivatePath(join(home, "alerts.log"));
 	const fd = openSync(join(home, "alerts.log"), constants.O_WRONLY | constants.O_APPEND | constants.O_CREAT | constants.O_NOFOLLOW, 0o600);
 	try {
 		fchmodSync(fd, 0o600);

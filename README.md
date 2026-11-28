@@ -15,6 +15,8 @@ See [PLAN.md](PLAN.md) for scope and [AGENTS.md](AGENTS.md) for contributor rule
 
 ## Install
 
+For native Windows setup, ACL permissions and Task Scheduler, see [the Windows guide](docs/windows.md).
+
 With Node 24 and npm, install from a clone:
 
 ```bash

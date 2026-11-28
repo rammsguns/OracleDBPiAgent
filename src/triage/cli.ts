@@ -1,3 +1,4 @@
+import { ensureWindowsPrivateDirectory, protectNewWindowsPath } from '../config/windowsPrivacy.js';
 import { randomUUID } from 'node:crypto';
 import { lstat, mkdir, readFile, rename, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -15,13 +16,13 @@ export async function summarizeTriage(markdown: string, config: LlmConfig, summa
 	return { narrative, unverified: checkReportSummary(narrative.replace(/\bPLS-\d{3,5}\b/g, ''), markdown, config) };
 }
 export async function saveTriage(directory: string, result: TriageResult, markdown: string) {
-	const dir = resolve(directory); await mkdir(dir, { recursive: true, mode: 0o700 });
+	const dir = resolve(directory); ensureWindowsPrivateDirectory(dir); await mkdir(dir, { recursive: true, mode: 0o700 });
 	const stat = await lstat(dir); if (!stat.isDirectory() || stat.isSymbolicLink()) throw new Error('Triage output must be a real directory');
 	const stem = join(dir, `triage-${randomUUID()}`), temps: string[] = [];
 	const files = [[stem + '.md', markdown], [stem + '.json', JSON.stringify(result) + '\n']] as const;
 	let published = false, committed = false;
 	try {
-		for (const [file, content] of files) { const temp = `${file}.${randomUUID()}.tmp`; temps.push(temp); await writeFile(temp, content, { mode: 0o600, flag: 'wx' }); }
+		for (const [file, content] of files) { const temp = `${file}.${randomUUID()}.tmp`; temps.push(temp); await writeFile(temp, content, { mode: 0o600, flag: 'wx' }); protectNewWindowsPath(temp); }
 		await rename(temps[0]!, files[0][0]); published = true;
 		await rename(temps[1]!, files[1][0]); committed = true;
 	} finally {

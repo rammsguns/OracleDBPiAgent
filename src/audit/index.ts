@@ -1,3 +1,4 @@
+import { ensureWindowsPrivateDirectory, ensureWindowsPrivateFile } from "../config/windowsPrivacy.js";
 import { ensureAgentHome } from "../config/environment.js";
 import { agentHome } from "../config/paths.js";
 import { appendFile, mkdir } from "node:fs/promises";
@@ -13,6 +14,8 @@ export class JsonlAuditSink implements AuditSink {
 		// Deliberately omit free-form detail and SQL text: SQL literals can contain secrets.
 		const next = this.pending.then(async () => {
 			if (process.env.PIAGENT_AUDIT_FILE === undefined && resolve(this.file) === join(agentHome(), "audit.jsonl")) ensureAgentHome();
+			ensureWindowsPrivateDirectory(dirname(this.file));
+			ensureWindowsPrivateFile(this.file);
 			await mkdir(dirname(this.file), { recursive: true, mode: 0o700 });
 			await appendFile(this.file, `${JSON.stringify(safe)}\n`, { mode: 0o600 });
 		});

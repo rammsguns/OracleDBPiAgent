@@ -1,3 +1,4 @@
+import { assertWindowsPrivatePath } from "../config/windowsPrivacy.js";
 import type { TunableLlmConfig } from "../config/tunables.js";
 import type { StreamFn } from "@earendil-works/pi-agent-core";
 import { readFile } from "node:fs/promises";
@@ -25,6 +26,7 @@ export async function createProviderInternal(cfg: LlmConfig, evalOnly = false) {
 	assertLoopbackUrl(cfg.baseUrl);
 	if (!evalOnly) await checkStrataHealth(cfg);
 	else if (cfg.baseUrl !== "http://127.0.0.1:18080/v1") throw new Error("Invalid eval endpoint");
+	assertWindowsPrivatePath(cfg.apiKeyFile);
 	const apiKey = (await readFile(cfg.apiKeyFile, "utf8")).trim();
 	if (!apiKey) throw new Error("Empty Strata API key file");
 	const model: Model<"openai-completions"> = { id: cfg.model, name: "Strata", api: "openai-completions", provider: "strata", baseUrl: cfg.baseUrl, reasoning: true, input: ["text"], cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 }, contextWindow: cfg.contextWindow, maxTokens: cfg.maxOutputTokens };
