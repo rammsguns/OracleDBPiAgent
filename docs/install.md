@@ -1,5 +1,7 @@
 # Install the CLI
 
+For native Windows setup, ACL permissions and Task Scheduler, see [the Windows guide](windows.md).
+
 Use Node 24 and npm. Install from a clone:
 
 ```bash

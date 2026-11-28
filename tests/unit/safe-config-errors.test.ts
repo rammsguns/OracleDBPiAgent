@@ -1,3 +1,7 @@
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { protectNewWindowsPath } from '../../src/config/windowsPrivacy.js';
 import { expect, it, vi } from "vitest";
 import { SAFE_CONFIG_MESSAGES, SafeConfigError } from "../../src/config/safeErrors.js";
 import { handleCliError } from "../../src/cli/index.js";
@@ -64,7 +68,8 @@ const expected = [
 	"Wallet already exists; use --force to replace it",
 	"Cannot write private wallet files",
 	"Invalid wallet zip",
-	"Cannot replace private wallet"
+	"Cannot replace private wallet",
+	"Windows private paths require your ownership and an ACL allowing only your account, SYSTEM and Administrators; symlinks and junctions are refused. See docs/windows.md."
 ];
 
 it("lists every reviewed safe configuration message", () => {
@@ -86,6 +91,7 @@ it("rejects runtime messages outside the reviewed catalog", () => {
 
 it("keeps native errors generic even when their messages contain private input", async () => {
 	const { loadConfig } = await import("../../src/config/index.js");
+	const home = mkdtempSync(join(tmpdir(), "safe-config-")); protectNewWindowsPath(home);
 	const previous = process.exitCode;
 	const output = vi.spyOn(console, "error").mockImplementation(() => {});
 	try {
@@ -94,13 +100,13 @@ it("keeps native errors generic even when their messages contain private input",
 			{ PIAGENT_TARGETS_FILE: "/nonexistent/private-target-file" },
 		]) {
 			let failure: unknown;
-			try { loadConfig(env); } catch (error) { failure = error; }
+			try { loadConfig({ ...env, PIAGENT_HOME: home }); } catch (error) { failure = error; }
 			expect(failure).toBeInstanceOf(Error);
 			if (!env.PIAGENT_TARGETS_FILE) expect(failure).not.toBeInstanceOf(SafeConfigError);
 			handleCliError(failure);
 			expect(output).toHaveBeenLastCalledWith(env.PIAGENT_TARGETS_FILE ? "targets.json must be a regular file owned by you and not group/other-writable (chmod 600 <path>); check the file exists and is not a symlink" : "piagent failed; check local configuration and service availability");
 		}
-	} finally { output.mockRestore(); process.exitCode = previous; }
+	} finally { output.mockRestore(); process.exitCode = previous; rmSync(home, { recursive: true, force: true }); }
 });
 
 it('reports provider configuration failures using fixed safe guidance before connecting', async () => {

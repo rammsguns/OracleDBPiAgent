@@ -1,0 +1,23 @@
+name: Windows compatibility
+on:
+  push:
+    branches: [main, codex/windows-compatible]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm.cmd ci
+      - run: npm.cmd run typecheck
+      - run: npm.cmd exec -- vitest run tests/unit/windows-compatibility.test.ts tests/unit/session.test.ts tests/unit/safe-config-errors.test.ts --no-file-parallelism --testTimeout=30000
+      - run: npm.cmd run build

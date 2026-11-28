@@ -1,4 +1,5 @@
 // Eval-only entry point. Never imported by CLI, web, report, or the agent.
+import { assertWindowsPrivatePath } from "../config/windowsPrivacy.js";
 import { stat } from "node:fs/promises";
 import type { LlmConfig } from "../contracts.js";
 import { SECONDARY_BASE_URL } from "../config/eval.js";
@@ -19,7 +20,8 @@ export async function evalHealth(cfg: LlmConfig, request: typeof fetch = fetch):
 export async function createEvalStrataProvider(cfg: LlmConfig) {
 	if (cfg.baseUrl !== SECONDARY_BASE_URL) throw new Error("Invalid secondary eval endpoint");
 	const info = await stat(cfg.apiKeyFile);
-	if (!info.isFile() || (info.mode & 0o777) !== 0o600) throw new Error("Secondary API key file must have mode 0600");
+	if (!info.isFile() || (process.platform !== "win32" && (info.mode & 0o777) !== 0o600)) throw new Error("Secondary API key file must have mode 0600");
+	assertWindowsPrivatePath(cfg.apiKeyFile);
 	await evalHealth(cfg);
 	return createProviderInternal(cfg, true);
 }

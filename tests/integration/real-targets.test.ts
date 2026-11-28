@@ -1,9 +1,10 @@
+import { fileURLToPath } from 'node:url';
 import { expect, it } from 'vitest';
 import { loadConfig } from '../../src/config/index.js';
 import { createSessionProvider } from '../../src/oracle/index.js';
 import { checkTarget } from '../../src/preflight/index.js';
 // Deliberately ignore owner-private targets: workers connect only to packaged labs.
-const config = loadConfig({ PIAGENT_TARGETS_FILE: new URL('../../config/targets.json', import.meta.url).pathname, PIAGENT_SECRET_DIR: process.env.PIAGENT_SECRET_DIR });
+const config = loadConfig({ PIAGENT_TARGETS_FILE: fileURLToPath(new URL('../../config/targets.json', import.meta.url)), PIAGENT_SECRET_DIR: process.env.PIAGENT_SECRET_DIR });
 for (const target of config.targets) it(`account check and targets check: ${target.name}`, async context => {
 	if (!process.env.PIAGENT_SECRET_DIR) { context.skip('PIAGENT_SECRET_DIR unset'); return; }
 	const sessions = createSessionProvider(config);
